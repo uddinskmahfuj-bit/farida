@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="bn"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0d6e6e"><link rel="apple-touch-icon" href="icon-192.png">
+<title>FARIDA'S GRAND CHILDRENS</title>
+<style>
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:#eef4f3;color:#10272a;font:17px/1.5 sans-serif}
+header{background:#0d6e6e;color:#fff;padding:12px;font-size:21px}
+#login{display:flex;flex-direction:column;gap:10px;padding:20px}
+#chat{flex:1;display:none;flex-direction:column;min-height:0}
+#list{flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:8px}
+.m{max-width:82%;align-self:flex-start;background:#fff;padding:8px 12px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.me{align-self:flex-end;background:#cdeee9}.m small{display:block;font-size:12px;opacity:.65}
+form{display:flex;gap:8px;padding:10px}
+input,button{font:inherit;padding:10px 14px;border-radius:20px;border:1px solid #b7cccc}
+#text{flex:1;min-width:0}button{background:#0d6e6e;color:#fff;border:0}
+#bar,#tools{display:flex;gap:6px;padding:6px 10px;overflow-x:auto}
+#bar button,#tools button{white-space:nowrap;font-size:15px}
+.m img{display:block;max-width:100%;border-radius:8px}.m audio{display:block;max-width:100%}
+.m a{color:#0d6e6e;font-weight:bold}
+.del{background:none!important;color:#a33!important;padding:0 6px;font-size:13px}
+</style></head><body>
+<header>FARIDA'S GRAND CHILDRENS</header>
+<div id="login">
+ <input id="name" placeholder="আপনার নাম">
+ <input id="pass" type="password" placeholder="পরিবারের পাসওয়ার্ড">
+ <button id="go">ঢুকুন</button><div id="err"></div>
+</div>
+<div id="chat"><div id="bar"><button id="voice">📞 ভয়েস কল</button><button id="video">🎥 ভিডিও কল</button><button id="out">বের হন</button></div><div id="list"></div>
+ <div id="tools"><button id="pic">📷 ছবি</button><button id="rec">🎤 ভয়েস মেসেজ</button><button class="emo">❤️</button><button class="emo">👍</button><button class="emo">😂</button><input id="file" type="file" accept="image/*" hidden></div>
+ <form id="f"><input id="text" placeholder="মেসেজ লিখুন" autocomplete="off" maxlength="1000"><button>পাঠান</button></form>
+</div>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,signInWithEmailAndPassword,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,collection,addDoc,deleteDoc,doc,getDoc,setDoc,query,orderBy,limitToLast,onSnapshot,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// ↓↓ এখানে Firebase থেকে পাওয়া আপনার config বসান ↓↓
+const firebaseConfig = {
+  apiKey: "AIzaSyA2V2IX7Fv1-yJZnjADCYRugtvDXgd30rE",
+  authDomain: "farida-s-grandchildrens.firebaseapp.com",
+  projectId: "farida-s-grandchildrens",
+  storageBucket: "farida-s-grandchildrens.firebasestorage.app",
+  messagingSenderId: "145715304585",
+  appId: "1:145715304585:web:059e766c74cfefe3384e58"
+};
+
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
+const $=id=>document.getElementById(id);
+$('name').value=localStorage.getItem('name')||'';
+
+$('go').onclick=async()=>{
+  if(!$('name').value.trim()){$('err').textContent='নাম লিখুন';return}
+  localStorage.setItem('name',$('name').value.trim());
+  try{await signInWithEmailAndPassword(auth,'family@adda.app',$('pass').value)}
+  catch(e){$('err').textContent='পাসওয়ার্ড ভুল বা সংযোগ নেই: '+e.code}
+};
+
+let me=localStorage.getItem('me');
+if(!me){me=Math.random().toString(36).slice(2);localStorage.setItem('me',me)}
+const send=data=>addDoc(collection(db,'messages'),{...data,name:localStorage.getItem('name')||'কেউ',by:me,at:serverTimestamp()})
+  .catch(e=>alert('পাঠানো যায়নি: '+e.code));
+const el=(tag,props)=>Object.assign(document.createElement(tag),props);
+let stop;
+
+onAuthStateChanged(auth,user=>{
+  if(stop)stop();
+  $('login').style.display=user?'none':'flex';
+  $('chat').style.display=user?'flex':'none';
+  if(!user)return;
+  $('pass').value='';
+  stop=onSnapshot(query(collection(db,'messages'),orderBy('at'),limitToLast(60)),snap=>{
+    $('list').replaceChildren(...snap.docs.map(d=>{
+      const m=d.data(),box=el('div',{className:'m'+(m.by===me?' me':'')});
+      const time=m.at?m.at.toDate().toLocaleString('bn-BD',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):'';
+      box.append(el('small',{textContent:m.name+', '+time}));
+      if(m.img)box.append(el('img',{src:m.img}));
+      else if(m.audio)box.append(el('audio',{src:m.audio,controls:true}));
+      else if(m.call)box.append(el('a',{href:m.call,target:'_blank',rel:'noopener',textContent:m.text+' (যোগ দিন)'}));
+      else box.append(m.text||'');
+      if(m.by===me)box.append(el('button',{className:'del',textContent:'মুছুন',onclick:()=>confirm('মেসেজটা মুছবেন?')&&deleteDoc(d.ref)}));
+      return box;
+    }));
+    $('list').scrollTop=$('list').scrollHeight;
+  },e=>alert('মেসেজ আনা যায়নি: '+e.code));
+});
+
+$('f').onsubmit=e=>{e.preventDefault();const text=$('text').value.trim();if(text){$('text').value='';send({text})}};
+document.querySelectorAll('.emo').forEach(b=>b.onclick=()=>send({text:b.textContent}));
+$('out').onclick=()=>signOut(auth);
+
+async function call(video){
+  const ref=doc(db,'config','room');
+  let snap=await getDoc(ref);
+  if(!snap.exists()){await setDoc(ref,{id:'adda-'+crypto.randomUUID()});snap=await getDoc(ref)}
+  const url='https://meet.jit.si/'+snap.data().id+(video?'':'#config.startWithVideoMuted=true');
+  send({call:url,text:video?'🎥 ভিডিও কল':'📞 ভয়েস কল'});
+}
+$('voice').onclick=()=>call(false);
+$('video').onclick=()=>call(true);
+
+$('pic').onclick=()=>$('file').click();
+$('file').onchange=async()=>{
+  const f=$('file').files[0];if(!f)return;
+  const bmp=await createImageBitmap(f),k=Math.min(1,900/Math.max(bmp.width,bmp.height));
+  const c=el('canvas',{width:bmp.width*k,height:bmp.height*k});
+  c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+  send({img:c.toDataURL('image/jpeg',0.6)});$('file').value='';
+};
+
+let rec;
+$('rec').onclick=async()=>{
+  if(rec&&rec.state==='recording'){rec.stop();return}
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({audio:true}),parts=[];
+    rec=new MediaRecorder(stream,{audioBitsPerSecond:32000});
+    rec.ondataavailable=e=>parts.push(e.data);
+    const limit=setTimeout(()=>rec.stop(),60000);
+    rec.onstop=()=>{
+      clearTimeout(limit);stream.getTracks().forEach(t=>t.stop());
+      $('rec').textContent='🎤 ভয়েস মেসেজ';
+      const r=new FileReader();r.onload=()=>send({audio:r.result});
+      r.readAsDataURL(new Blob(parts,{type:rec.mimeType}));
+    };
+    rec.start();$('rec').textContent='⏹ থামিয়ে পাঠান';
+  }catch(e){alert('মাইক্রোফোনের অনুমতি দিন')}
+};
+</script></body></html>
